@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel dos Mestres — HERANÇA RPG</title>
+  <meta name="description" content="Painel administrativo de gerenciamento de pedidos e decretos de RPG com atualização no Discord.">
+
+  <!-- Fontes Medievais do Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cinzel:wght@400;600;700&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Folha de Estilos Principal -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="site-wrapper">
+
+    <!-- BARRA DE NAVEGAÇÃO SUPERIOR -->
+    <header class="site-header">
+      <nav class="nav-bar">
+        <div class="brand-badge">
+          <span class="icon">👑</span>
+          <span>HERANÇA RPG</span>
+        </div>
+        <ul class="nav-links">
+          <li><a href="index.html" class="nav-item-btn">📜 Portal do Jogador</a></li>
+          <li><a href="admin.html" class="nav-item-btn active">👑 Painel dos Mestres</a></li>
+          <li><button type="button" class="nav-item-btn" id="btn-admin-webhook">⚙️ Configurar Webhook</button></li>
+        </ul>
+      </nav>
+
+      <!-- HERO BANNER -->
+      <div class="hero-banner">
+        <div class="hero-ornament">⚜️ ─── 👑 ─── ⚜️</div>
+        <h1 class="hero-title">Salão dos Mestres</h1>
+        <p class="hero-subtitle">
+          Gerenciamento e julgamento de pedidos e decretos. Registre pareceres, aprove ou rejeite solicitações e notifique os jogadores diretamente no Discord.
+        </p>
+      </div>
+
+      <!-- ALERTA DE STATUS DO WEBHOOK -->
+      <div id="admin-webhook-alert" class="webhook-status-alert" style="display: none;">
+        <div class="alert-info">
+          <span>⚠️</span>
+          <span>Webhook do Discord não configurado. Para enviar atualizações ao canal, informe a URL do Webhook.</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-admin-config-webhook">Configurar</button>
+      </div>
+    </header>
+
+    <!-- RESUMO / ESTATÍSTICAS RÁPIDAS -->
+    <section class="admin-stats-grid">
+      <div class="stat-card">
+        <div class="stat-card-number" id="stat-total">0</div>
+        <div class="stat-card-label">Total de Pedidos</div>
+      </div>
+      <div class="stat-card" style="border-top: 3px solid var(--amber);">
+        <div class="stat-card-number" id="stat-pendente" style="color: #fde68a;">0</div>
+        <div class="stat-card-label">⏳ Pendentes</div>
+      </div>
+      <div class="stat-card" style="border-top: 3px solid var(--sapphire);">
+        <div class="stat-card-number" id="stat-analise" style="color: #93c5fd;">0</div>
+        <div class="stat-card-label">👁️ Em Análise</div>
+      </div>
+      <div class="stat-card" style="border-top: 3px solid var(--emerald);">
+        <div class="stat-card-number" id="stat-aprovado" style="color: #6ee7b7;">0</div>
+        <div class="stat-card-label">✅ Aprovados</div>
+      </div>
+      <div class="stat-card" style="border-top: 3px solid var(--crimson);">
+        <div class="stat-card-number" id="stat-rejeitado" style="color: #fca5a5;">0</div>
+        <div class="stat-card-label">❌ Rejeitados</div>
+      </div>
+      <div class="stat-card" style="border-top: 3px solid var(--amethyst);">
+        <div class="stat-card-number" id="stat-executado" style="color: #d8b4fe;">0</div>
+        <div class="stat-card-label">👑 Executados</div>
+      </div>
+    </section>
+
+    <!-- BARRA DE FERRAMENTAS: BUSCA, FILTRO E AÇÕES RÁPIDAS -->
+    <section class="admin-toolbar">
+      <!-- BUSCA EM TEMPO REAL -->
+      <div class="search-box-wrapper">
+        <span class="search-icon">🔍</span>
+        <input 
+          type="search" 
+          id="admin-search-input" 
+          class="form-input search-input" 
+          placeholder="Buscar por ID (ex: PED-20260827-...), Personagem ou Jogador..."
+        >
+      </div>
+
+      <!-- FILTROS DE STATUS E TIPO -->
+      <div class="filter-group">
+        <div class="select-wrapper" style="min-width: 170px;">
+          <select id="filter-status" class="form-select">
+            <option value="ALL">Todos os Status</option>
+            <option value="PENDENTE">⏳ Pendente</option>
+            <option value="Em análise">👁️ Em análise</option>
+            <option value="Aprovado">✅ Aprovado</option>
+            <option value="Rejeitado">❌ Rejeitado</option>
+            <option value="Executado">👑 Executado</option>
+          </select>
+        </div>
+
+        <div class="select-wrapper" style="min-width: 160px;">
+          <select id="filter-type" class="form-select">
+            <option value="ALL">Todos os Tipos</option>
+            <option value="Construção">🏰 Construção</option>
+            <option value="Pesquisa">🔮 Pesquisa</option>
+            <option value="Evento">🎪 Evento</option>
+            <option value="Comércio">🪙 Comércio</option>
+            <option value="Guerra">⚔️ Guerra</option>
+            <option value="Diplomacia">🤝 Diplomacia</option>
+            <option value="Outro">📜 Outro</option>
+          </select>
+        </div>
+
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-manual-id-lookup" title="Localizar ou julgar pedido específico pelo ID">
+          🎯 Julgar por ID
+        </button>
+
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-export-data" title="Exportar pedidos em formato JSON">
+          📥 Exportar
+        </button>
+
+        <label class="btn btn-secondary btn-sm" style="margin: 0; cursor: pointer;" title="Importar pedidos de um arquivo JSON">
+          📤 Importar
+          <input type="file" id="input-import-file" accept=".json" style="display: none;">
+        </label>
+      </div>
+    </section>
+
+    <!-- LISTAGEM DE PEDIDOS (TABELA / CARDS) -->
+    <main class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">
+          <span>📜</span> Registros de Pedidos Recebidos
+        </h2>
+        <span class="badge badge-type" id="orders-visible-count">0 encontrados</span>
+      </div>
+
+      <div class="panel-body" style="padding: 0;">
+        <div class="table-responsive">
+          <table class="rpg-table">
+            <thead>
+              <tr>
+                <th>ID / Data</th>
+                <th>Personagem &amp; Jogador</th>
+                <th>Tipo</th>
+                <th>Prioridade</th>
+                <th>Status Atual</th>
+                <th style="text-align: right;">Ações do Mestre</th>
+              </tr>
+            </thead>
+            <tbody id="orders-table-body">
+              <!-- Renderizado dinamicamente via admin.js -->
+              <tr>
+                <td colspan="6" style="text-align: center; padding: 3rem 1rem; color: var(--text-dim);">
+                  <div style="font-size: 2rem; margin-bottom: 0.5rem;">📜</div>
+                  <p>Nenhum pedido encontrado. Registre um pedido na página inicial ou importe um arquivo de dados.</p>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <!-- RODAPÉ -->
+    <footer class="site-footer">
+      <div class="footer-ornament">⚜️ ─── 👑 ─── ⚜️</div>
+      <p>Salão dos Mestres • Sistema de Pedidos RPG • HERANÇA RPG</p>
+      <div class="footer-links">
+        <a href="index.html">Portal do Jogador</a>
+        <span>•</span>
+        <a href="admin.html">Painel Administrativo</a>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- ==========================================================================
+       MODAL DO MESTRE: AVALIAR / ALTERAR STATUS / REGISTRAR RESPOSTA
+       ========================================================================== -->
+  <div id="master-decision-modal" class="modal-backdrop">
+    <div class="modal-card" style="max-width: 720px;">
+      <div class="modal-header">
+        <h3 class="panel-title" id="decision-modal-title">
+          <span>⚖️</span> Julgamento do Mestre: Pedido #ID
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal>&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- DADOS RESUMIDOS DO PEDIDO ORIGINAL -->
+        <div style="background: var(--bg-card-elevated); border: 1px solid var(--border-dim); border-radius: var(--radius-sm); padding: 1rem; margin-bottom: 1.5rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+            <div>
+              <span style="font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase;">ID do Pedido:</span>
+              <strong id="decision-order-id" style="font-family: var(--font-code); color: var(--gold-pure); margin-left: 0.35rem;">-</strong>
+            </div>
+            <div>
+              <span id="decision-current-status-badge" class="badge badge-status-pendente">PENDENTE</span>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; font-size: 0.95rem;">
+            <div>
+              <span style="color: var(--text-dim); font-size: 0.8rem;">🛡️ Personagem:</span>
+              <div id="decision-char-name" style="font-weight: 700; color: var(--text-parchment);">-</div>
+            </div>
+            <div>
+              <span style="color: var(--text-dim); font-size: 0.8rem;">👤 Jogador:</span>
+              <div id="decision-player-name" style="color: var(--text-parchment);">-</div>
+            </div>
+            <div>
+              <span style="color: var(--text-dim); font-size: 0.8rem;">📜 Tipo &amp; Prioridade:</span>
+              <div id="decision-type-prio" style="color: var(--gold-pure);">-</div>
+            </div>
+            <div>
+              <span style="color: var(--text-dim); font-size: 0.8rem;">📅 Data de Envio:</span>
+              <div id="decision-date" style="font-family: var(--font-code); font-size: 0.85rem;">-</div>
+            </div>
+          </div>
+
+          <!-- DESCRIÇÃO ORIGINAL -->
+          <div style="margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px dashed var(--border-dim);">
+            <span style="color: var(--text-dim); font-size: 0.8rem; text-transform: uppercase;">Texto da Solicitação do Jogador:</span>
+            <div id="decision-original-desc" style="background: var(--bg-input); padding: 0.75rem; border-radius: var(--radius-sm); border: 1px solid var(--border-dim); margin-top: 0.35rem; font-size: 0.95rem; max-height: 140px; overflow-y: auto; white-space: pre-wrap;">
+              -
+            </div>
+          </div>
+        </div>
+
+        <!-- FORMULÁRIO DE DECISÃO DO MESTRE -->
+        <form id="master-decision-form">
+          <input type="hidden" id="decision-hidden-id">
+
+          <!-- ALTERAR STATUS -->
+          <div class="form-row">
+            <div class="form-group">
+              <label for="decision-new-status" class="form-label">
+                <span>Alterar Status do Pedido <span class="required-star">*</span></span>
+              </label>
+              <div class="select-wrapper">
+                <select id="decision-new-status" class="form-select" required>
+                  <option value="Pendente">⏳ Pendente</option>
+                  <option value="Em análise">👁️ Em análise</option>
+                  <option value="Aprovado">✅ Aprovado</option>
+                  <option value="Rejeitado">❌ Rejeitado</option>
+                  <option value="Executado">👑 Executado</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- NOME DO MESTRE -->
+            <div class="form-group">
+              <label for="decision-master-name" class="form-label">
+                <span>Nome do Mestre / Avaliador <span class="required-star">*</span></span>
+              </label>
+              <input 
+                type="text" 
+                id="decision-master-name" 
+                class="form-input" 
+                placeholder="Ex: Mestre Arthur / Conselho" 
+                required
+              >
+            </div>
+          </div>
+
+          <!-- RESPOSTA / PARECER DO MESTRE -->
+          <div class="form-group">
+            <label for="decision-response-text" class="form-label">
+              <span>Parecer / Resposta do Mestre <span class="required-star">*</span></span>
+              <span class="helper-badge">Será enviado ao Discord</span>
+            </label>
+            <textarea 
+              id="decision-response-text" 
+              class="form-textarea" 
+              style="min-height: 120px;" 
+              placeholder="Escreva a resolução oficial: condições exigidas, custos cobrados (moedas, pontos, trabalhadores), tempo necessário para conclusão ou motivo da recusa..." 
+              required
+            ></textarea>
+          </div>
+
+          <!-- CUSTOS OU RECOMPENSAS ADICIONAIS (OPCIONAL) -->
+          <div class="form-group">
+            <label for="decision-extra-costs" class="form-label">
+              <span>Custos / Requisitos / Recompensas (Opcional)</span>
+              <span class="helper-badge">Ex: 500 PO, 3 dias, 4 artífices</span>
+            </label>
+            <input 
+              type="text" 
+              id="decision-extra-costs" 
+              class="form-input" 
+              placeholder="Ex: Custo: 350 Moedas de Ouro e 2 Turnos de Espera"
+            >
+          </div>
+
+          <!-- HISTÓRICO DE RESPOSTAS ANTERIORES -->
+          <div id="decision-previous-updates" style="margin-top: 1rem; display: none;">
+            <div style="font-family: var(--font-heading); font-size: 0.82rem; color: var(--gold); text-transform: uppercase; margin-bottom: 0.5rem;">
+              📜 Histórico de Atualizações deste Pedido
+            </div>
+            <div id="decision-updates-list" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 130px; overflow-y: auto;">
+              <!-- Preenchido via JS -->
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+        <button type="submit" form="master-decision-form" id="btn-save-decision" class="btn btn-gold">
+          <span class="btn-text">📜 Notificar Atualização no Discord</span>
+          <span class="btn-spinner" style="display: none;"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       MODAL DE BUSCA DIRETA POR ID (PARA CASOS EM QUE NÃO ESTÁ NO CACHE LOCAL)
+       ========================================================================== -->
+  <div id="manual-lookup-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="panel-title">
+          <span>🎯</span> Localizar / Criar Pedido por ID
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.95rem; color: var(--text-muted); margin-bottom: 1rem;">
+          Se um jogador enviou o pedido em outro dispositivo e você visualizou o ID no Discord, digite o ID abaixo para localizar no histórico ou cadastrá-lo para responder.
+        </p>
+
+        <form id="manual-lookup-form">
+          <div class="form-group">
+            <label for="manual-id-input" class="form-label">
+              <span>ID do Pedido <span class="required-star">*</span></span>
+            </label>
+            <input 
+              type="text" 
+              id="manual-id-input" 
+              class="form-input" 
+              placeholder="Ex: PED-20260827-0482" 
+              required
+              style="font-family: var(--font-code); font-size: 1rem; text-transform: uppercase;"
+            >
+          </div>
+
+          <div id="manual-not-found-fields" style="display: none; background: rgba(201, 168, 76, 0.05); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border-gold-soft); margin-top: 1rem;">
+            <p style="font-size: 0.88rem; color: var(--amber); margin-bottom: 0.75rem;">
+              ℹ️ Este ID não foi encontrado no navegador local. Preencha os campos básicos abaixo para registrar e responder:
+            </p>
+            <div class="form-group">
+              <label for="manual-char-name" class="form-label">Nome do Personagem</label>
+              <input type="text" id="manual-char-name" class="form-input" placeholder="Ex: Lorde Aldric">
+            </div>
+            <div class="form-group">
+              <label for="manual-player-name" class="form-label">Nome do Jogador</label>
+              <input type="text" id="manual-player-name" class="form-input" placeholder="Ex: João">
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+        <button type="submit" form="manual-lookup-form" class="btn btn-gold">
+          Buscar / Abrir Julgamento
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       MODAL DE CONFIGURAÇÃO DE WEBHOOK (ADMIN)
+       ========================================================================== -->
+  <div id="admin-webhook-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="panel-title">
+          <span>⚙️</span> Configurar Webhook do Discord (Mestre)
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.95rem; color: var(--text-muted); margin-bottom: 1rem;">
+          Este Webhook é utilizado para enviar as atualizações oficiais de julgamento (Aprovado, Rejeitado, etc.) de volta ao canal do Discord.
+        </p>
+
+        <div class="form-group">
+          <label for="admin-webhook-input" class="form-label">
+            <span>URL do Webhook do Discord <span class="required-star">*</span></span>
+          </label>
+          <input 
+            type="url" 
+            id="admin-webhook-input" 
+            class="form-input" 
+            placeholder="https://discord.com/api/webhooks/..."
+            style="font-family: var(--font-code); font-size: 0.88rem;"
+          >
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btn-admin-test-webhook">
+          📡 Testar Conexão
+        </button>
+        <button type="button" class="btn btn-gold" id="btn-admin-save-webhook">
+          💾 Salvar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTAINER DE NOTIFICAÇÕES TOAST -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- SCRIPT DO PAINEL ADMINISTRATIVO -->
+  <script src="admin.js"></script>
+</body>
+</html>
