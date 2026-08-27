@@ -20,7 +20,7 @@
   // ==========================================================================
   // CONFIGURAÇÃO BASE DO SISTEMA
   // ==========================================================================
-  const DEFAULT_WEBHOOK_URL = '';
+  const DEFAULT_WEBHOOK_URL = 'https://discord.com/api/webhooks/1542587112279379978/u3jgV7i-sLv-3zxEPuVVeHC1aAC-y85IkxmXRGrSWhUGHLANwwnX-fxCf4oDff01oAzE';
 
   const STORAGE_KEYS = {
     WEBHOOK: 'rpg_discord_webhook_url',
@@ -125,6 +125,9 @@
     const saved = localStorage.getItem(STORAGE_KEYS.WEBHOOK);
     if (saved && saved.trim()) {
       return saved.trim();
+    }
+    if (window.RPG_CONFIG && window.RPG_CONFIG.DISCORD_WEBHOOK_URL && window.RPG_CONFIG.DISCORD_WEBHOOK_URL.trim()) {
+      return window.RPG_CONFIG.DISCORD_WEBHOOK_URL.trim();
     }
     return DEFAULT_WEBHOOK_URL.trim();
   }
