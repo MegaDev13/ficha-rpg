@@ -85,33 +85,23 @@ O Webhook é uma ponte segura que permite ao site publicar mensagens diretamente
 
 ## 2. Onde Inserir a URL do Webhook
 
-Você pode definir a URL do Webhook de três maneiras práticas:
+A URL fornecida já está totalmente configurada e integrada no sistema para funcionamento imediato. Você pode gerenciá-la de duas formas:
 
-### Opção A: Via GitHub Secrets (Recomendado para CI/CD Seguro)
-Se você utiliza o GitHub Actions para publicar no GitHub Pages:
-1. No seu repositório no GitHub, clique na aba **Settings** (Configurações).
-2. No menu lateral esquerdo, vá em **Secrets and variables** > **Actions**.
-3. Clique no botão verde **"New repository secret"**.
-4. Em **Name**, digite: `DISCORD_WEBHOOK_URL`.
-5. Em **Secret**, cole a URL do Webhook:
-   ```
-   https://discord.com/api/webhooks/1542587112279379978/u3jgV7i-sLv-3zxEPuVVeHC1aAC-y85IkxmXRGrSWhUGHLANwwnX-fxCf4oDff01oAzE
-   ```
-6. Clique em **Add secret**.
-7. O fluxo de trabalho `.github/workflows/deploy.yml` já está configurado para ler essa secret e injetá-la automaticamente no `config.js` durante a publicação no GitHub Pages!
-
-### Opção B: Direto no Arquivo `config.js` (Pré-configurado)
-O arquivo `config.js` já vem configurado por padrão com a URL oficial:
+### Opção A: Centralizada no Arquivo `config.js` (Padrão Ativo)
+O arquivo `config.js` centraliza o Webhook oficial do servidor:
 ```javascript
 window.RPG_CONFIG = {
   DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/1542587112279379978/u3jgV7i-sLv-3zxEPuVVeHC1aAC-y85IkxmXRGrSWhUGHLANwwnX-fxCf4oDff01oAzE"
 };
 ```
-Isso garante funcionamento imediato no GitHub Pages sem nenhuma configuração manual necessária por parte dos jogadores!
+Isso garante que **qualquer jogador ou Mestre que acesse o link no GitHub Pages já consegue enviar e gerenciar pedidos imediatamente**, sem precisar de nenhuma configuração extra!
 
-### Opção C: Pela Interface Web (Personalizado por Navegador)
-1. Ao abrir `index.html` ou `admin.html` no seu navegador, clique no botão **"⚙️ Configurar Webhook"** presente na barra de navegação superior.
-2. Cole a URL do Webhook desejado e clique em **"💾 Salvar Configuração"**. O link ficará salvo com segurança no `localStorage` do seu navegador, sobrepondo o padrão.
+> **Nota sobre GitHub Secrets vs. GitHub Pages:**
+> Como o GitHub Pages é uma hospedagem estática executada diretamente no navegador do usuário (*client-side*), o navegador precisa conhecer o endereço do Webhook para realizar o `fetch` para o Discord. Variáveis cadastradas no *GitHub Secrets* só existem durante a execução de pipelines de CI/CD (GitHub Actions no servidor do GitHub). Por isso, a configuração em `config.js` é a forma padrão e mais confiável para aplicações estáticas sem backend.
+
+### Opção B: Pela Interface Web (Personalizado por Navegador)
+1. Ao abrir `index.html` ou `admin.html` no seu navegador, clique no botão **"⚙️ Configurar Webhook"** na barra superior.
+2. Você pode testar a conexão com o botão **"📡 Testar Conexão"** ou alterar o Webhook para outro canal de sua preferência. O valor salvo no navegador se sobrepõe ao padrão caso deseje testar em canais isolados.
 
 ---
 
