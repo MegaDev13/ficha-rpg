@@ -13,6 +13,10 @@ window.RPG_CONFIG = {
   // URL oficial do Webhook do Discord para recebimento e julgamento de pedidos
   DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/1542587112279379978/u3jgV7i-sLv-3zxEPuVVeHC1aAC-y85IkxmXRGrSWhUGHLANwwnX-fxCf4oDff01oAzE",
 
+  // Senha padrão para acessar o Painel dos Mestres (admin.html)
+  // Altere esta senha para o que desejar para restringir o acesso dos jogadores
+  MASTER_PASSWORD: "mestre",
+
   // Nome padrão do Sistema
   SYSTEM_NAME: "HERANÇA RPG",
 

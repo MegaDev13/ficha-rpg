@@ -25,7 +25,8 @@
   const STORAGE_KEYS = {
     WEBHOOK: 'rpg_discord_webhook_url',
     ORDERS: 'rpg_orders_history',
-    LAST_MASTER_NAME: 'rpg_last_master_name'
+    LAST_MASTER_NAME: 'rpg_last_master_name',
+    AUTH: 'rpg_master_auth'
   };
 
   // Cores de Embed correspondentes aos Status no Discord
@@ -72,6 +73,15 @@
   const filterType = document.getElementById('filter-type');
   const ordersTableBody = document.getElementById('orders-table-body');
   const ordersVisibleCount = document.getElementById('orders-visible-count');
+
+  // Elementos de Autenticação do Mestre
+  const masterLoginGate = document.getElementById('master-login-gate');
+  const masterDashboardContent = document.getElementById('master-dashboard-content');
+  const masterLoginForm = document.getElementById('master-login-form');
+  const masterPasswordInput = document.getElementById('master-password-input');
+  const btnTogglePassword = document.getElementById('btn-toggle-password');
+  const navItemLogout = document.getElementById('nav-item-logout');
+  const btnMasterLogout = document.getElementById('btn-master-logout');
 
   // Modal de Decisão do Mestre
   const masterDecisionModal = document.getElementById('master-decision-modal');
@@ -906,6 +916,78 @@
   }
 
   // ==========================================================================
+  // AUTENTICAÇÃO DO MESTRE (CONTROLE DE ACESSO)
+  // ==========================================================================
+
+  function isMasterAuthenticated() {
+    return sessionStorage.getItem(STORAGE_KEYS.AUTH) === 'true';
+  }
+
+  function updateAuthUI() {
+    const authenticated = isMasterAuthenticated();
+
+    if (authenticated) {
+      if (masterLoginGate) masterLoginGate.style.display = 'none';
+      if (masterDashboardContent) masterDashboardContent.style.display = 'block';
+      if (navItemLogout) navItemLogout.style.display = 'inline-block';
+      renderDashboard();
+    } else {
+      if (masterLoginGate) masterLoginGate.style.display = 'block';
+      if (masterDashboardContent) masterDashboardContent.style.display = 'none';
+      if (navItemLogout) navItemLogout.style.display = 'none';
+    }
+  }
+
+  function setupAuthentication() {
+    // Alternar visibilidade da senha
+    if (btnTogglePassword && masterPasswordInput) {
+      btnTogglePassword.addEventListener('click', () => {
+        const isPassword = masterPasswordInput.type === 'password';
+        masterPasswordInput.type = isPassword ? 'text' : 'password';
+        btnTogglePassword.textContent = isPassword ? '🙈' : '👁️';
+      });
+    }
+
+    // Formulário de Login do Mestre
+    if (masterLoginForm) {
+      masterLoginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const enteredPassword = (masterPasswordInput ? masterPasswordInput.value : '').trim();
+
+        // Obtém a senha configurada no config.js ou usa 'mestre' como padrão
+        const expectedPassword = (window.RPG_CONFIG && window.RPG_CONFIG.MASTER_PASSWORD) 
+          ? String(window.RPG_CONFIG.MASTER_PASSWORD).trim() 
+          : 'mestre';
+
+        if (enteredPassword === expectedPassword) {
+          sessionStorage.setItem(STORAGE_KEYS.AUTH, 'true');
+          if (masterPasswordInput) masterPasswordInput.value = '';
+          updateAuthUI();
+          showToast('Acesso concedido! Bem-vindo ao Salão dos Mestres.', 'success', '👑 Mestre Autenticado');
+        } else {
+          showToast('Palavra de passe incorreta! Verifique a senha configurada.', 'error', 'Acesso Negado');
+          if (masterPasswordInput) {
+            masterPasswordInput.select();
+            masterPasswordInput.focus();
+          }
+        }
+      });
+    }
+
+    // Botão de Logout
+    if (btnMasterLogout) {
+      btnMasterLogout.addEventListener('click', () => {
+        sessionStorage.removeItem(STORAGE_KEYS.AUTH);
+        updateAuthUI();
+        showToast('Você saiu do modo Mestre. O painel foi bloqueado.', 'info');
+      });
+    }
+
+    // Atualiza a visualização inicial baseada no status de autenticação
+    updateAuthUI();
+  }
+
+  // ==========================================================================
   // INICIALIZAÇÃO
   // ==========================================================================
 
@@ -914,6 +996,7 @@
     setupModals();
     setupManualLookup();
     setupExportImport();
+    setupAuthentication();
 
     // Eventos de Filtro e Busca
     if (searchInput) {
@@ -930,9 +1013,6 @@
     if (decisionForm) {
       decisionForm.addEventListener('submit', handleDecisionSubmit);
     }
-
-    // Renderização inicial
-    renderDashboard();
   }
 
   if (document.readyState === 'loading') {

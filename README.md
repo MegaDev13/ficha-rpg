@@ -207,8 +207,27 @@ Como o sistema opera sem servidor dedicado, o **Discord atua como o banco de dad
 
 ## 👑 Painel dos Mestres (`admin.html`)
 
-O arquivo `admin.html` oferece aos Mestres uma mesa de comando completa:
+O arquivo `admin.html` oferece aos Mestres uma mesa de comando completa e protegida por senha:
 
+### 🔐 Como Logar como Mestre:
+1. No menu superior de qualquer página, clique em **"👑 Painel dos Mestres"** (ou acesse diretamente `/admin.html`).
+2. Será exibida a tela de autenticação do Conselho dos Mestres.
+3. Digite a senha do Mestre:
+   * **Senha padrão:** `mestre`
+4. Clique em **"🔓 Entrar no Salão dos Mestres"**.
+5. O painel será desbloqueado e sua sessão ficará ativa durante a navegação.
+6. Para bloquear novamente ao terminar, basta clicar no botão **"🚪 Sair"** no topo direito.
+
+> **Como alterar a senha do Mestre:**  
+> Abra o arquivo `config.js` e altere o valor da propriedade `MASTER_PASSWORD`:
+> ```javascript
+> window.RPG_CONFIG = {
+>   DISCORD_WEBHOOK_URL: "...",
+>   MASTER_PASSWORD: "sua_senha_secreta_aqui",
+> };
+> ```
+
+### Recursos do Painel:
 * **Contadores Dinâmicos:** Total de pedidos, pedidos Pendentes, Em Análise, Aprovados, Rejeitados e Executados.
 * **Filtros Avançados:** Filtre pedidos por Status e Tipo em tempo real.
 * **Busca Instantânea:** Digite qualquer termo para buscar por ID, Nome de Personagem, Jogador ou palavras-chave da descrição.
