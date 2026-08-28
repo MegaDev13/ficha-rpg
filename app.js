@@ -6,8 +6,10 @@
  * Funcionalidades:
  * - Validação em tempo real do formulário (min 50 / max 5000 caracteres)
  * - Geração de ID único (ex: PED-20260827-4821)
+ * - Criação de um TÓPICO (post de Fórum) por pedido no Discord, com o conteúdo
+ *   completo do pedido feito no site (parâmetro thread_name do Webhook)
  * - Envio de Embed rico via Webhook do Discord (sem backend)
- * - Captura do ID da mensagem do Discord (?wait=true)
+ * - Captura do ID da mensagem/tópico do Discord (?wait=true)
  * - Persistência do histórico no localStorage
  * - Gerenciamento e teste de Webhook
  * ============================================================================
@@ -30,6 +32,7 @@
 
   const STORAGE_KEYS = {
     WEBHOOK: 'rpg_discord_webhook_url',
+    FORUM_TAGS: 'rpg_discord_forum_tags',
     ORDERS: 'rpg_orders_history'
   };
 
@@ -51,6 +54,253 @@
     'Diplomacia': '🤝',
     'Outro': '📜'
   };
+
+  // Limites oficiais da API do Discord (Embed, mensagem e título de tópico)
+  const DISCORD_LIMITS = {
+    TOPIC_TITLE: 100,
+    MESSAGE_CONTENT: 2000,
+    EMBED_FIELD_VALUE: 1024,
+    EMBED_FIELD_NAME: 256,
+    EMBED_FIELDS: 25,
+    EMBED_TOTAL: 6000,
+    EMBEDS_PER_MESSAGE: 10
+  };
+
+  // ==========================================================================
+  // TÓPICOS DO FÓRUM — UM TÓPICO POR PEDIDO
+  // ==========================================================================
+
+  /**
+   * Configuração global (config.js) com valores padrão seguros
+   * @returns {Object}
+   */
+  function getConfig() {
+    return window.RPG_CONFIG || {};
+  }
+
+  /**
+   * O envio deve criar um tópico (post de Fórum) em vez de mensagem comum?
+   * @returns {boolean}
+   */
+  function isTopicModeEnabled() {
+    return getConfig().DISCORD_CREATE_TOPIC !== false;
+  }
+
+  /**
+   * Reduz espaços repetidos e corta o texto no tamanho máximo permitido
+   * @param {string} text
+   * @param {number} max
+   * @returns {string}
+   */
+  function truncateText(text, max) {
+    const clean = String(text === null || text === undefined ? '' : text)
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (clean.length <= max) return clean;
+    return clean.slice(0, Math.max(max - 1, 1)).trimEnd() + '…';
+  }
+
+  /**
+   * Monta o título do tópico do Discord a partir do modelo do config.js.
+   * Placeholders: {icon} {id} {type} {charName} {playerName} {priority} {date} {status}
+   * @param {Object} orderData
+   * @returns {string}
+   */
+  function buildTopicTitle(orderData) {
+    const template = String(getConfig().TOPIC_TITLE_TEMPLATE || '{icon} {id} • {type} • {charName}');
+    const icon = TYPE_ICONS[orderData.type] || '📜';
+
+    const title = template
+      .replace(/\{icon\}/g, icon)
+      .replace(/\{id\}/g, orderData.id || '')
+      .replace(/\{type\}/g, orderData.type || 'Pedido')
+      .replace(/\{charName\}/g, orderData.charName || 'Personagem')
+      .replace(/\{playerName\}/g, orderData.playerName || 'Jogador')
+      .replace(/\{priority\}/g, orderData.priority || 'Média')
+      .replace(/\{date\}/g, orderData.date || '')
+      .replace(/\{status\}/g, String(orderData.status || 'PENDENTE').toUpperCase());
+
+    return truncateText(title, DISCORD_LIMITS.TOPIC_TITLE) || `📜 Pedido ${orderData.id || 'sem ID'}`;
+  }
+
+  /**
+   * Reúne os IDs das tags de Fórum a aplicar no tópico criado:
+   * tags salvas no navegador + tags globais do config.js + tags por tipo de pedido.
+   * @param {Object} [orderData]
+   * @returns {string[]}
+   */
+  function getForumTagIds(orderData) {
+    const cfg = getConfig();
+    const collected = [];
+
+    const collect = (value) => {
+      String(value || '')
+        .split(/[\s,;|]+/)
+        .map(part => part.trim())
+        .filter(Boolean)
+        .forEach(part => collected.push(part));
+    };
+
+    try {
+      collect(localStorage.getItem(STORAGE_KEYS.FORUM_TAGS));
+    } catch (e) {
+      // localStorage indisponível (modo privado) — segue sem as tags locais
+    }
+    collect((cfg.FORUM_TAG_IDS || []).join(' '));
+    if (orderData && cfg.FORUM_TAGS_BY_TYPE) {
+      collect(cfg.FORUM_TAGS_BY_TYPE[orderData.type]);
+    }
+
+    // Somente snowflakes válidos, sem repetição
+    return Array.from(new Set(collected.filter(id => /^\d{5,25}$/.test(id))));
+  }
+
+  /**
+   * Divide um texto longo em blocos do tamanho informado (sem perder conteúdo)
+   * @param {string} text
+   * @param {number} size
+   * @returns {string[]}
+   */
+  function chunkText(text, size) {
+    const clean = String(text || '');
+    if (!clean) return [];
+    const chunks = [];
+    for (let start = 0; start < clean.length; start += size) {
+      chunks.push(clean.slice(start, start + size));
+    }
+    return chunks;
+  }
+
+  /**
+   * Converte a descrição do pedido em campos de Embed válidos.
+   * O formulário aceita até 5000 caracteres, mas cada campo de Embed comporta
+   * apenas 1024 — por isso a descrição é fatiada em "parte 1/N".
+   * @param {string} label
+   * @param {string} text
+   * @returns {Array<{name: string, value: string, inline: boolean}>}
+   */
+  function buildDescriptionFields(label, text) {
+    const chunks = chunkText(text, DISCORD_LIMITS.EMBED_FIELD_VALUE);
+
+    if (chunks.length === 0) {
+      return [{ name: truncateText(label, DISCORD_LIMITS.EMBED_FIELD_NAME), value: '(sem descrição)', inline: false }];
+    }
+
+    return chunks.map((chunk, index) => ({
+      name: truncateText(
+        chunks.length > 1 ? `${label} (parte ${index + 1}/${chunks.length})` : label,
+        DISCORD_LIMITS.EMBED_FIELD_NAME
+      ),
+      value: chunk,
+      inline: false
+    }));
+  }
+
+  /**
+   * Soma aproximada dos caracteres de um Embed (limite do Discord: 6000)
+   * @param {Object} embed
+   * @returns {number}
+   */
+  function embedSize(embed) {
+    const fieldsSize = (embed.fields || []).reduce((total, field) => total + field.name.length + field.value.length, 0);
+    return (embed.title || '').length + (embed.description || '').length + fieldsSize;
+  }
+
+  /**
+   * Monta os Embeds do pedido (cabeçalho + descrição completa do site),
+   * distribuindo o conteúdo em mais de um Embed quando necessário.
+   * @param {Object} orderData
+   * @returns {Array<Object>}
+   */
+  function buildOrderEmbeds(orderData) {
+    const embedColor = EMBED_COLORS[orderData.priority] || EMBED_COLORS.Default;
+    const typeIcon = TYPE_ICONS[orderData.type] || '📜';
+
+    const headerEmbed = {
+      title: `⚔️ Pedido #${orderData.id}`,
+      description: 'Novo decreto registrado na guilda para análise da administração.',
+      color: embedColor,
+      fields: [
+        { name: '👤 Jogador', value: truncateText(orderData.playerName, DISCORD_LIMITS.EMBED_FIELD_VALUE) || 'Não informado', inline: true },
+        { name: '🛡️ Personagem', value: truncateText(orderData.charName, DISCORD_LIMITS.EMBED_FIELD_VALUE) || 'Não informado', inline: true },
+        { name: '📜 Tipo', value: truncateText(`${typeIcon} ${orderData.type || 'Geral'}`, DISCORD_LIMITS.EMBED_FIELD_VALUE), inline: true },
+        { name: '⚡ Prioridade', value: truncateText(orderData.priority || 'Média', DISCORD_LIMITS.EMBED_FIELD_VALUE), inline: true },
+        { name: '📅 Data', value: truncateText(orderData.fullDate, DISCORD_LIMITS.EMBED_FIELD_VALUE), inline: true },
+        { name: '📌 Status', value: '⏳ PENDENTE', inline: true }
+      ],
+      footer: { text: `Sistema de Pedidos RPG • ID: ${orderData.id}` },
+      timestamp: new Date().toISOString()
+    };
+
+    const embeds = [headerEmbed];
+    let currentEmbed = headerEmbed;
+    let currentSize = embedSize(headerEmbed);
+
+    buildDescriptionFields('📝 Descrição', orderData.description).forEach(field => {
+      const fieldSize = field.name.length + field.value.length;
+      const exceedsSize = currentSize + fieldSize > DISCORD_LIMITS.EMBED_TOTAL;
+      const exceedsFields = currentEmbed.fields.length >= DISCORD_LIMITS.EMBED_FIELDS;
+
+      if (exceedsSize || exceedsFields) {
+        currentEmbed = {
+          title: `⚔️ Pedido #${orderData.id} — continuação`,
+          description: `Continuação do conteúdo do pedido **#${orderData.id}**.`,
+          color: embedColor,
+          fields: [],
+          footer: { text: `Sistema de Pedidos RPG • ID: ${orderData.id}` }
+        };
+        embeds.push(currentEmbed);
+        currentSize = embedSize(currentEmbed);
+      }
+
+      currentEmbed.fields.push(field);
+      currentSize += fieldSize;
+    });
+
+    return embeds.slice(0, DISCORD_LIMITS.EMBEDS_PER_MESSAGE);
+  }
+
+  /**
+   * Anexa parâmetros de query (?wait=true&thread_id=...) a uma URL de Webhook
+   * @param {string} url
+   * @param {Object} params
+   * @returns {string}
+   */
+  function withQueryString(url, params) {
+    const query = Object.keys(params)
+      .filter(key => params[key] !== null && params[key] !== undefined && params[key] !== '')
+      .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(params[key])}`)
+      .join('&');
+
+    if (!query) return url;
+    return url.includes('?') ? `${url}&${query}` : `${url}?${query}`;
+  }
+
+  /**
+   * Detecta quando o Discord recusou o envio porque o canal não é de Fórum
+   * @param {string} errorBody
+   * @returns {boolean}
+   */
+  function isNotForumChannelError(errorBody) {
+    return /forum|thread_name|media channel|threads in/i.test(String(errorBody || ''));
+  }
+
+  /**
+   * Traduz o erro do Discord em uma mensagem acionável para o jogador
+   * @param {number} status
+   * @param {string} errorBody
+   * @returns {Error}
+   */
+  function describeDiscordError(status, errorBody) {
+    if (isNotForumChannelError(errorBody)) {
+      return new Error(
+        'O canal do Webhook não é do tipo FÓRUM, então não é possível criar tópicos. ' +
+        'Peça ao Mestre para converter o canal em Fórum (Editar Canal > Tipo do canal > Fórum) ' +
+        'ou desative DISCORD_CREATE_TOPIC no config.js.'
+      );
+    }
+    return new Error(`Discord retornou erro ${status}: ${errorBody || 'sem detalhes'}`);
+  }
 
   // ==========================================================================
   // ELEMENTOS DO DOM
@@ -82,6 +332,7 @@
 
   const webhookModal = document.getElementById('webhook-modal');
   const webhookUrlInput = document.getElementById('webhook-url-input');
+  const webhookTagsInput = document.getElementById('webhook-tags-input');
   const btnSaveWebhook = document.getElementById('btn-save-webhook');
   const btnTestWebhook = document.getElementById('btn-test-webhook');
 
@@ -247,9 +498,15 @@
   // ==========================================================================
 
   /**
-   * Envia os dados do pedido formatados como Discord Embed
-   * @param {Object} orderData 
-   * @returns {Promise<{success: boolean, messageId?: string, error?: string}>}
+   * Envia o pedido ao Discord criando um TÓPICO próprio no canal de Fórum,
+   * com o conteúdo completo do pedido feito no site.
+   *
+   * Como funciona: quando o Webhook pertence a um canal de Fórum, o parâmetro
+   * "thread_name" no corpo da requisição faz o Discord abrir um post/tópico novo
+   * com aquele título e usar a mensagem enviada como primeiro conteúdo do tópico.
+   *
+   * @param {Object} orderData
+   * @returns {Promise<{success: boolean, messageId?: string, threadId?: string, topicTitle?: string, usedFallback?: boolean}>}
    */
   async function sendOrderToDiscord(orderData) {
     const webhookUrl = getWebhookUrl();
@@ -262,101 +519,78 @@
       throw new Error('A URL de Webhook configurada não é válida. Deve iniciar com https://discord.com/api/webhooks/...');
     }
 
-    // Cor do Embed baseada na prioridade
-    const embedColor = EMBED_COLORS[orderData.priority] || EMBED_COLORS.Default;
+    const topicMode = isTopicModeEnabled();
+    const topicTitle = buildTopicTitle(orderData);
     const typeIcon = TYPE_ICONS[orderData.type] || '📜';
 
-    // Formato exato solicitado:
-    // Pedido #ID
-    // Jogador: Nome
-    // Personagem: Nome
-    // Tipo: Tipo
-    // Prioridade: Prioridade
-    // Data: Data completa
-    // Descrição: Texto enviado
-    // Status: PENDENTE
     const payload = {
       username: 'Escriba do Reino',
       avatar_url: 'https://cdn-icons-png.flaticon.com/512/3209/3209265.png',
-      embeds: [
-        {
-          title: `⚔️ Pedido #${orderData.id}`,
-          description: `Novo decreto registrado na guilda para análise da administração.`,
-          color: embedColor,
-          fields: [
-            {
-              name: '👤 Jogador',
-              value: orderData.playerName,
-              inline: true
-            },
-            {
-              name: '🛡️ Personagem',
-              value: orderData.charName,
-              inline: true
-            },
-            {
-              name: '📜 Tipo',
-              value: `${typeIcon} ${orderData.type}`,
-              inline: true
-            },
-            {
-              name: '⚡ Prioridade',
-              value: orderData.priority,
-              inline: true
-            },
-            {
-              name: '📅 Data',
-              value: orderData.fullDate,
-              inline: true
-            },
-            {
-              name: '📌 Status',
-              value: '⏳ PENDENTE',
-              inline: true
-            },
-            {
-              name: '📝 Descrição',
-              value: orderData.description,
-              inline: false
-            }
-          ],
-          footer: {
-            text: `Sistema de Pedidos RPG • ID: ${orderData.id}`
-          },
-          timestamp: new Date().toISOString()
-        }
-      ]
+      content: truncateText(
+        `${typeIcon} Novo pedido **#${orderData.id}** — ${orderData.charName || 'Personagem'} (${orderData.type || 'Geral'}, prioridade ${orderData.priority || 'Média'}).`,
+        DISCORD_LIMITS.MESSAGE_CONTENT
+      ),
+      embeds: buildOrderEmbeds(orderData)
     };
 
-    // Usamos ?wait=true para que o Discord retorne o objeto com message_id
-    const targetUrl = webhookUrl.includes('?') 
-      ? `${webhookUrl}&wait=true` 
-      : `${webhookUrl}?wait=true`;
+    // Criação do tópico: thread_name (título) + tags opcionais do canal de Fórum
+    if (topicMode) {
+      payload.thread_name = topicTitle;
+      const tagIds = getForumTagIds(orderData);
+      if (tagIds.length > 0) {
+        payload.applied_tags = tagIds;
+      }
+    }
 
-    const response = await fetch(targetUrl, {
+    // ?wait=true para que o Discord retorne o objeto com message_id / tópico criado
+    const targetUrl = withQueryString(webhookUrl, { wait: 'true' });
+    const requestOptions = (body) => ({
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(payload)
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
     });
 
+    let response = await fetch(targetUrl, requestOptions(payload));
+    let usedFallback = false;
+
     if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      throw new Error(`Discord retornou erro ${response.status}: ${errText || response.statusText}`);
+      const errorBody = await response.text().catch(() => '');
+      const allowFallback = topicMode && getConfig().FALLBACK_TO_CHANNEL_MESSAGE !== false && isNotForumChannelError(errorBody);
+
+      if (!allowFallback) {
+        throw describeDiscordError(response.status, errorBody);
+      }
+
+      // Canal de texto comum: reenvia como mensagem para o pedido não se perder
+      console.warn('[Herança RPG] O canal do Webhook não é do tipo Fórum. Enviando como mensagem comum.');
+      delete payload.thread_name;
+      delete payload.applied_tags;
+
+      response = await fetch(targetUrl, requestOptions(payload));
+      usedFallback = true;
+
+      if (!response.ok) {
+        const retryError = await response.text().catch(() => '');
+        throw describeDiscordError(response.status, retryError);
+      }
     }
 
     let messageId = null;
+    let threadId = null;
     try {
       const responseData = await response.json();
       messageId = responseData.id || null;
-    } catch {
+      threadId = (responseData.thread && responseData.thread.id) || responseData.thread_id || null;
+    } catch (e) {
       // Caso o Discord responda com 204 No Content
     }
 
     return {
       success: true,
-      messageId: messageId
+      messageId: messageId,
+      threadId: threadId,
+      topicTitle: topicMode && !usedFallback ? topicTitle : null,
+      usedFallback: usedFallback
     };
   }
 
@@ -527,6 +761,11 @@
             <div style="font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase;">Data de Envio</div>
             <div style="font-size: 0.95rem; font-family: var(--font-code);">${escapeHtml(order.fullDate)}</div>
           </div>
+          ${order.discordTopicTitle ? `
+          <div style="grid-column: span 2;">
+            <div style="font-size: 0.75rem; color: var(--text-dim); text-transform: uppercase;">📂 Tópico criado no Discord</div>
+            <div style="font-size: 0.95rem; color: var(--gold-pure);">${escapeHtml(order.discordTopicTitle)}</div>
+          </div>` : ''}
         </div>
 
         <div style="margin-bottom: 1rem;">
@@ -590,20 +829,31 @@
     });
 
     // Botões que abrem modal de configurações de webhook
+    const fillWebhookModal = () => {
+      if (webhookUrlInput) {
+        webhookUrlInput.value = getWebhookUrl();
+      }
+      if (webhookTagsInput) {
+        let savedTags = '';
+        try {
+          savedTags = localStorage.getItem(STORAGE_KEYS.FORUM_TAGS) || '';
+        } catch (e) {
+          savedTags = '';
+        }
+        webhookTagsInput.value = savedTags;
+      }
+    };
+
     if (btnOpenWebhookSettings) {
       btnOpenWebhookSettings.addEventListener('click', () => {
-        if (webhookUrlInput) {
-          webhookUrlInput.value = getWebhookUrl();
-        }
+        fillWebhookModal();
         openModal(webhookModal);
       });
     }
 
     if (btnFixWebhook) {
       btnFixWebhook.addEventListener('click', () => {
-        if (webhookUrlInput) {
-          webhookUrlInput.value = getWebhookUrl();
-        }
+        fillWebhookModal();
         openModal(webhookModal);
       });
     }
@@ -616,7 +866,19 @@
           showToast('A URL inserida não parece um Webhook válido do Discord.', 'warning');
           return;
         }
+
+        const rawTags = webhookTagsInput ? webhookTagsInput.value.trim() : '';
+        const invalidTags = rawTags
+          ? rawTags.split(/[\s,;|]+/).filter(Boolean).filter(tag => !/^\d{5,25}$/.test(tag))
+          : [];
+
+        if (invalidTags.length > 0) {
+          showToast(`IDs de tag inválidos: ${invalidTags.join(', ')}. Use apenas números (snowflake do Discord).`, 'warning');
+          return;
+        }
+
         localStorage.setItem(STORAGE_KEYS.WEBHOOK, url);
+        localStorage.setItem(STORAGE_KEYS.FORUM_TAGS, rawTags);
         checkWebhookStatus();
         closeModal(webhookModal);
         showToast('Configuração de Webhook salva com sucesso!', 'success');
@@ -636,9 +898,16 @@
         btnTestWebhook.textContent = 'Enviando teste...';
 
         try {
+          const testTopicMode = isTopicModeEnabled();
+          const testTopicTitle = truncateText('🧪 Teste de Conexão • Sistema de Pedidos RPG', DISCORD_LIMITS.TOPIC_TITLE);
+          const testTagIds = getForumTagIds();
+
           const testPayload = {
             username: 'Escriba do Reino (Teste)',
             avatar_url: 'https://cdn-icons-png.flaticon.com/512/3209/3209265.png',
+            content: testTopicMode
+              ? '🧪 Teste de criação de tópico: se você está lendo isto dentro de um tópico, o Fórum está funcionando.'
+              : '🧪 Teste de conexão do Sistema de Pedidos RPG.',
             embeds: [
               {
                 title: '🛡️ Teste de Conexão — Sistema de Pedidos RPG',
@@ -646,23 +915,38 @@
                 color: EMBED_COLORS.Default,
                 fields: [
                   { name: 'Status', value: '🟢 Operacional', inline: true },
-                  { name: 'Data', value: formatFullDate(new Date()), inline: true }
+                  { name: 'Data', value: formatFullDate(new Date()), inline: true },
+                  { name: 'Modo de envio', value: testTopicMode ? '📂 Tópico por pedido' : '💬 Mensagem no canal', inline: true }
                 ],
                 footer: { text: 'Teste de Integração Webhook' }
               }
             ]
           };
 
-          const res = await fetch(url, {
+          if (testTopicMode) {
+            testPayload.thread_name = testTopicTitle;
+            if (testTagIds.length > 0) {
+              testPayload.applied_tags = testTagIds;
+            }
+          }
+
+          const res = await fetch(withQueryString(url, { wait: 'true' }), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(testPayload)
           });
 
           if (res.ok) {
-            showToast('Conexão bem-sucedida! Verifique o canal do Discord.', 'success', 'Webhook Válido');
+            showToast(
+              testTopicMode
+                ? `Conexão bem-sucedida! O tópico de teste "${testTopicTitle}" foi criado no canal.`
+                : 'Conexão bem-sucedida! Verifique o canal do Discord.',
+              'success',
+              'Webhook Válido'
+            );
           } else {
-            showToast(`O Discord rejeitou a mensagem (Código ${res.status}). Verifique a URL.`, 'error');
+            const errorBody = await res.text().catch(() => '');
+            showToast(describeDiscordError(res.status, errorBody).message, 'error');
           }
         } catch (err) {
           showToast(`Falha de conexão: ${err.message}`, 'error');
@@ -775,6 +1059,14 @@
         orderData.discordMessageId = result.messageId;
       }
 
+      // Guarda o tópico criado no Discord (ID do post de Fórum + título)
+      if (result.threadId) {
+        orderData.discordThreadId = result.threadId;
+      }
+      if (result.topicTitle) {
+        orderData.discordTopicTitle = result.topicTitle;
+      }
+
       // Salva no histórico local (localStorage)
       saveOrderToStorage(orderData);
 
@@ -789,6 +1081,19 @@
       openModal(successModal);
 
       showToast(`Pedido ${orderId} registrado e enviado ao Discord com sucesso!`, 'success');
+
+      if (result.topicTitle) {
+        showToast(`Tópico criado no Discord: "${result.topicTitle}"`, 'success', '📂 Tópico do Pedido');
+      }
+
+      if (result.usedFallback) {
+        showToast(
+          'O canal do Webhook não é do tipo Fórum: o pedido foi enviado como mensagem comum. ' +
+          'Converta o canal em Fórum para que cada pedido ganhe um tópico próprio.',
+          'warning',
+          'Canal sem Fórum'
+        );
+      }
     } catch (err) {
       console.error('Erro ao enviar pedido:', err);
       showToast(`Não foi possível enviar o pedido ao Discord: ${err.message}`, 'error', 'Falha no Envio');

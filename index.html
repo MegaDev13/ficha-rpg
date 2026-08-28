@@ -259,8 +259,9 @@
       </div>
       <div class="modal-body">
         <p style="margin-bottom: 1rem; font-size: 0.98rem; color: var(--text-muted);">
-          Insira abaixo a URL do Webhook do Discord criado para o canal onde os pedidos devem ser entregues. 
-          O endereço é mantido com segurança no seu navegador.
+          Insira abaixo a URL do Webhook do Discord criado para o canal de pedidos.
+          Cada pedido enviado pelo site abre um <strong>tópico próprio</strong> nesse canal,
+          contendo todo o conteúdo da solicitação. O endereço é mantido com segurança no seu navegador.
         </p>
 
         <div class="form-group">
@@ -279,10 +280,29 @@
           </p>
         </div>
 
+        <div class="form-group">
+          <label for="webhook-tags-input" class="form-label">
+            <span>IDs das tags do canal de Fórum (opcional)</span>
+            <span class="helper-badge">Aplicadas em cada tópico</span>
+          </label>
+          <input 
+            type="text" 
+            id="webhook-tags-input" 
+            class="form-input" 
+            placeholder="1234567890123456789, 1234567890123456790"
+            style="font-family: var(--font-code); font-size: 0.88rem;"
+          >
+          <p style="font-size: 0.8rem; color: var(--text-dim); margin-top: 0.4rem;">
+            Separe por vírgula. Com o <em>Modo Desenvolvedor</em> ativo no Discord:
+            clique com o botão direito na tag do canal de Fórum &gt; <em>Copiar ID</em>.
+          </p>
+        </div>
+
         <div style="background: rgba(201, 168, 76, 0.06); border: 1px solid var(--border-gold-soft); padding: 0.85rem; border-radius: var(--radius-sm); margin-top: 1rem; font-size: 0.9rem;">
           <strong style="color: var(--gold-pure);">📖 Dica Rápida para o Mestre:</strong>
           <ol style="margin-left: 1.2rem; margin-top: 0.4rem; line-height: 1.5; color: var(--text-parchment);">
-            <li>No Discord, clique com botão direito no canal privado de pedidos &gt; <em>Editar Canal</em>.</li>
+            <li>No Discord, clique com botão direito no canal de pedidos &gt; <em>Editar Canal</em>.</li>
+            <li>Em <strong>Tipo do canal</strong>, escolha <strong>Fórum</strong> — é o que permite criar um tópico por pedido.</li>
             <li>Vá na aba <strong>Integrações</strong> &gt; <strong>Webhooks</strong> &gt; <strong>Novo Webhook</strong>.</li>
             <li>Clique em <strong>Copiar URL do Webhook</strong> e cole no campo acima.</li>
           </ol>

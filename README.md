@@ -11,13 +11,14 @@ Hospedado gratuitamente no **GitHub Pages**, o sistema utiliza o **Discord Webho
 1. [Visão Geral da Arquitetura](#-visão-geral-da-arquitetura)
 2. [Estrutura dos Arquivos](#-estrutura-dos-arquivos)
 3. [Como Criar o Webhook no Discord](#1-como-criar-o-webhook-no-discord)
-4. [Onde Inserir a URL do Webhook](#2-onde-inserir-a-url-do-webhook)
-5. [Como Publicar no GitHub Pages](#3-como-publicar-no-github-pages)
-6. [Como Alterar o Canal de Destino](#4-como-alterar-o-canal-de-destino)
-7. [Como Personalizar o Visual](#5-como-personalizar-o-visual)
-8. [Como Recuperar Pedidos Enviados](#6-como-recuperar-pedidos-enviados)
-9. [Painel dos Mestres (admin.html)](#-painel-dos-mestres-adminhtml)
-10. [Segurança e Boas Práticas](#-segurança-e-boas-práticas)
+4. [Tópicos por Pedido (Canal de Fórum)](#15-tópicos-por-pedido-canal-de-fórum)
+5. [Onde Inserir a URL do Webhook](#2-onde-inserir-a-url-do-webhook)
+6. [Como Publicar no GitHub Pages](#3-como-publicar-no-github-pages)
+7. [Como Alterar o Canal de Destino](#4-como-alterar-o-canal-de-destino)
+8. [Como Personalizar o Visual](#5-como-personalizar-o-visual)
+9. [Como Recuperar Pedidos Enviados](#6-como-recuperar-pedidos-enviados)
+10. [Painel dos Mestres (admin.html)](#-painel-dos-mestres-adminhtml)
+11. [Segurança e Boas Práticas](#-segurança-e-boas-práticas)
 
 ---
 
@@ -25,7 +26,7 @@ Hospedado gratuitamente no **GitHub Pages**, o sistema utiliza o **Discord Webho
 
 * **Frontend:** HTML5 semântico, CSS3 puro (estética Dark Medieval Fantasia) e JavaScript moderno (Vanilla ES6+).
 * **Backend:** Nenhum servidor necessário. O navegador se comunica diretamente com a API pública de Webhooks do Discord através da Fetch API.
-* **Persistência Principal:** Canal privado de texto do Discord (histórico permanente de mensagens e embeds).
+* **Persistência Principal:** Canal de **Fórum** do Discord — cada pedido vira um **tópico** próprio, com todo o conteúdo da solicitação e o parecer do Mestre dentro dele.
 * **Persistência Secundária:** `localStorage` do navegador para manter histórico local, IDs gerados e preferências.
 
 ### Fluxo de Funcionamento:
@@ -36,13 +37,14 @@ Hospedado gratuitamente no **GitHub Pages**, o sistema utiliza o **Discord Webho
  [ Validações ]  (Checagem de campos vazios e tamanho: 50 a 5000 caracteres)
        │  Gera ID único (Ex: PED-20260827-4821)
        ▼
- [ Discord Webhook ] ─── POST ───► [ Canal Privado no Discord ]
-       │                               (Exibe Embed Oficial PENDENTE)
-       ▼
+ [ Discord Webhook ] ─── POST ───► [ Canal de FÓRUM no Discord ]
+       │  (thread_name)               Cria um TÓPICO por pedido com o conteúdo completo
+       ▼                              e o Embed oficial PENDENTE
  [ Painel dos Mestres ] ◄─────── Mestre avalia e altera status
        │                         (Aprovado, Rejeitado, Em Análise, etc.)
        ▼
- [ Notificação no Discord ] ─── POST ───► Atualização vinculada ao ID do Pedido
+ [ Parecer no Discord ] ─── POST ───► Publicado DENTRO do tópico do pedido
+                                      (thread_id) ou em um tópico novo de parecer
 ```
 
 ---
@@ -66,20 +68,65 @@ O Webhook é uma ponte segura que permite ao site publicar mensagens diretamente
 
 ### Passo a passo:
 1. Abra o seu servidor no **Discord** (é necessário ter permissão de *Gerenciar Servidor* ou *Gerenciar Webhooks*).
-2. Recomendamos criar um canal de texto dedicado (por exemplo: `#pedidos-rpg` ou `#decretos-da-guilda`) e configurá-lo como **Canal Privado** para que apenas os Mestres vejam, ou mantê-lo visível aos jogadores se os pedidos forem públicos.
+2. Recomendamos criar um canal dedicado (por exemplo: `pedidos-rpg` ou `decretos-da-guilda`) e configurá-lo como **Canal Privado** para que apenas os Mestres vejam, ou mantê-lo visível aos jogadores se os pedidos forem públicos.
 3. Clique com o botão direito no nome do canal e selecione **"Editar Canal"** (ícone de engrenagem ⚙️).
-4. No menu lateral esquerdo da janela, clique em **"Integrações"**.
-5. Clique na opção **"Webhooks"** (ou **"Criar Webhook"** / **"Ver Webhooks"**).
-6. Clique no botão **"Novo Webhook"**.
-7. Personalize o Webhook:
+4. Em **Tipo do canal**, selecione **Fórum** — é isso que permite ao sistema abrir **um tópico por pedido**. (Em **Tags** você pode criar etiquetas como `Pendente`, `Aprovado` ou `Guerra` para organizar os tópicos.)
+5. No menu lateral esquerdo da janela, clique em **"Integrações"**.
+6. Clique na opção **"Webhooks"** (ou **"Criar Webhook"** / **"Ver Webhooks"**).
+7. Clique no botão **"Novo Webhook"**.
+8. Personalize o Webhook:
    * **Nome:** Sugestão: `Escriba do Reino` ou `Central de Pedidos`.
    * **Canal:** Certifique-se de que está selecionado o canal correto.
    * **Avatar (opcional):** Escolha um ícone temático de pergaminho, escudo ou espada.
-8. Clique no botão **"Copiar URL do Webhook"**. A URL copiada terá o formato:
+9. Clique no botão **"Copiar URL do Webhook"**. A URL copiada terá o formato:
    ```
    https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz_0123456789
    ```
-9. Clique em **"Salvar alterações"** e feche as configurações do canal.
+10. Clique em **"Salvar alterações"** e feche as configurações do canal.
+
+---
+
+## 1.5 Tópicos por Pedido (Canal de Fórum)
+
+Cada pedido enviado pelo site cria um **tópico próprio** no canal de Fórum do Discord, contendo todo o conteúdo digitado pelo jogador (personagem, tipo, prioridade, data e a descrição completa). O parecer do Mestre é publicado **dentro do mesmo tópico**, mantendo a conversa do pedido reunida em um único lugar.
+
+### Como funciona por baixo dos panos
+Quando o Webhook pertence a um canal de Fórum, a API do Discord aceita o parâmetro `thread_name` no corpo da requisição: ele abre um post/tópico com aquele título e usa a mensagem enviada como primeiro conteúdo do tópico. Para responder dentro de um tópico existente, o sistema envia o parâmetro `thread_id` na URL do Webhook.
+
+### Título do tópico
+Definido no `config.js` pelo modelo `TOPIC_TITLE_TEMPLATE` (limite do Discord: 100 caracteres, o sistema trunca sozinho):
+
+```javascript
+window.RPG_CONFIG = {
+  // Placeholders: {icon} {id} {type} {charName} {playerName} {priority} {date} {status}
+  TOPIC_TITLE_TEMPLATE: "{icon} {id} • {type} • {charName}",
+  // Exemplo gerado: "🏰 PED-20260828-4821 • Construção • Aldric Ferroluz"
+
+  // Título usado quando o parecer precisa abrir um tópico novo
+  TOPIC_TITLE_JUDGMENT_TEMPLATE: "📜 Parecer {id} • {status}",
+
+  // true = um tópico por pedido | false = mensagem comum no canal (comportamento antigo)
+  DISCORD_CREATE_TOPIC: true,
+
+  // Tags aplicadas automaticamente em todos os tópicos (IDs das tags do canal)
+  FORUM_TAG_IDS: [],
+  // Tags específicas por tipo de pedido
+  FORUM_TAGS_BY_TYPE: { "Guerra": "1234567890123456789" },
+
+  // Se o canal não for de Fórum, reenvia como mensagem comum para o pedido não se perder
+  FALLBACK_TO_CHANNEL_MESSAGE: true
+};
+```
+
+As tags também podem ser informadas pela interface (**⚙️ Configurar Webhook** > *IDs das tags do canal de Fórum*), sem editar código. Para copiar o ID de uma tag: ative o **Modo Desenvolvedor** no Discord (Configurações > Avançado) e clique com o botão direito na tag > **Copiar ID**.
+
+### Parecer do Mestre dentro do tópico
+* Se o pedido foi enviado **pelo mesmo navegador** que abre o Painel dos Mestres, o tópico já fica vinculado automaticamente e a resposta cai dentro dele.
+* Caso contrário, cole o **ID do tópico** no campo *ID do Tópico no Discord* do modal de julgamento (botão direito no tópico > **Copiar ID**). O vínculo fica salvo no pedido para as próximas atualizações.
+* Sem nenhum vínculo, o sistema cria um tópico novo com o título do parecer (ex: `📜 Parecer PED-20260828-4821 • APROVADO`).
+
+### Descrições longas
+O formulário aceita até 5000 caracteres, mas cada campo de Embed do Discord comporta 1024. Por isso a descrição é fatiada automaticamente em blocos (`📝 Descrição (parte 1/5)`, `parte 2/5`, ...) — **nada do texto do jogador é cortado**.
 
 ---
 
