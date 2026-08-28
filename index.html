@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Pedidos — HERANÇA RPG</title>
+  <meta name="description" content="Sistema completo de envio e gerenciamento de pedidos e decretos para RPG de Mesa com integração Discord.">
+
+  <!-- Fontes Medievais do Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cinzel:wght@400;600;700&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Folha de Estilos Principal -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="site-wrapper">
+
+    <!-- BARRA DE NAVEGAÇÃO SUPERIOR -->
+    <header class="site-header">
+      <nav class="nav-bar">
+        <div class="brand-badge">
+          <span class="icon">⚔️</span>
+          <span>HERANÇA RPG</span>
+        </div>
+        <ul class="nav-links">
+          <li><a href="index.html" class="nav-item-btn active">📜 Novo Pedido</a></li>
+          <li><a href="admin.html" class="nav-item-btn">👑 Painel dos Mestres</a></li>
+          <li><button type="button" class="nav-item-btn" id="btn-open-webhook-settings">⚙️ Configurar Webhook</button></li>
+        </ul>
+      </nav>
+
+      <!-- HERO BANNER -->
+      <div class="hero-banner">
+        <div class="hero-ornament">⚜️ ─── ⚔️ ─── ⚜️</div>
+        <h1 class="hero-title">Guilda dos Escribas</h1>
+        <p class="hero-subtitle">Registre decretos, ordens de construção, expedições de pesquisa e manobras do seu personagem diretamente para a análise dos Mestres.</p>
+      </div>
+
+      <!-- ALERTA DE STATUS DO WEBHOOK -->
+      <div id="webhook-alert" class="webhook-status-alert" style="display: none;">
+        <div class="alert-info">
+          <span id="webhook-alert-icon">⚠️</span>
+          <span id="webhook-alert-text">Nenhum Webhook do Discord configurado neste navegador.</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-fix-webhook">Configurar Agora</button>
+      </div>
+    </header>
+
+    <!-- CONTEÚDO PRINCIPAL EM GRID -->
+    <main class="main-grid">
+
+      <!-- COLUNA DA ESQUERDA: FORMULÁRIO DO JOGADOR -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">
+            <span>📜</span> Registro de Decreto / Pedido
+          </h2>
+          <span class="badge badge-type">Ação Oficial</span>
+        </div>
+
+        <div class="panel-body">
+          <form id="order-form" novalidate>
+
+            <!-- DADOS DO JOGADOR -->
+            <div class="form-section-title">
+              <span>👤</span> Dados do Solicitante
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="char-name" class="form-label">
+                  <span>Nome do Personagem <span class="required-star">*</span></span>
+                  <span class="helper-badge">No RPG</span>
+                </label>
+                <input 
+                  type="text" 
+                  id="char-name" 
+                  name="charName" 
+                  class="form-input" 
+                  placeholder="Ex: Lorde Aldric de Valíria" 
+                  required
+                  autocomplete="off"
+                >
+              </div>
+
+              <div class="form-group">
+                <label for="player-name" class="form-label">
+                  <span>Nome do Jogador <span class="required-star">*</span></span>
+                  <span class="helper-badge">Discord / Real</span>
+                </label>
+                <input 
+                  type="text" 
+                  id="player-name" 
+                  name="playerName" 
+                  class="form-input" 
+                  placeholder="Ex: João / @AldricRPG" 
+                  required
+                  autocomplete="off"
+                >
+              </div>
+            </div>
+
+            <!-- DADOS DO PEDIDO -->
+            <div class="form-section-title">
+              <span>⚔️</span> Detalhes da Solicitação
+            </div>
+
+            <div class="form-row">
+              <!-- TIPO DE PEDIDO -->
+              <div class="form-group">
+                <label for="order-type" class="form-label">
+                  <span>Tipo de Pedido <span class="required-star">*</span></span>
+                </label>
+                <div class="select-wrapper">
+                  <select id="order-type" name="orderType" class="form-select" required>
+                    <option value="" disabled selected>Selecione a natureza da ação...</option>
+                    <option value="Construção">🏰 Construção</option>
+                    <option value="Pesquisa">🔮 Pesquisa</option>
+                    <option value="Evento">🎪 Evento</option>
+                    <option value="Comércio">🪙 Comércio</option>
+                    <option value="Guerra">⚔️ Guerra</option>
+                    <option value="Diplomacia">🤝 Diplomacia</option>
+                    <option value="Outro">📜 Outro</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- PRIORIDADE -->
+              <div class="form-group">
+                <label class="form-label">
+                  <span>Prioridade <span class="required-star">*</span></span>
+                </label>
+                <div class="priority-selector">
+                  <div class="priority-option priority-low">
+                    <input type="radio" id="prio-baixa" name="priority" value="Baixa" checked>
+                    <label for="prio-baixa" class="priority-label">
+                      <span>🟢</span> Baixa
+                    </label>
+                  </div>
+                  <div class="priority-option priority-medium">
+                    <input type="radio" id="prio-media" name="priority" value="Média">
+                    <label for="prio-media" class="priority-label">
+                      <span>🟡</span> Média
+                    </label>
+                  </div>
+                  <div class="priority-option priority-high">
+                    <input type="radio" id="prio-alta" name="priority" value="Alta">
+                    <label for="prio-alta" class="priority-label">
+                      <span>🔴</span> Alta
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- DESCRIÇÃO DO PEDIDO -->
+            <div class="form-group">
+              <label for="order-desc" class="form-label">
+                <span>Descrição Detalhada do Pedido <span class="required-star">*</span></span>
+                <span class="helper-badge" id="char-limit-badge">Mín. 50 / Máx. 5000</span>
+              </label>
+              <textarea 
+                id="order-desc" 
+                name="orderDesc" 
+                class="form-textarea" 
+                placeholder="Descreva minuciosamente sua solicitação: quais recursos serão utilizados, trabalhadores alocados, objetivos táticos, locais de execução e condições especiais..." 
+                minlength="50" 
+                maxlength="5000" 
+                required
+              ></textarea>
+
+              <!-- BARRA E CONTADOR DE CARACTERES -->
+              <div class="char-counter-container">
+                <div class="char-progress-bar-bg">
+                  <div id="char-progress-fill" class="char-progress-bar-fill"></div>
+                </div>
+                <div id="char-counter-text" class="char-status-text invalid">
+                  0 / 5000 (Faltam 50 caracteres)
+                </div>
+              </div>
+            </div>
+
+            <!-- BOTÃO DE ENVIO -->
+            <div style="margin-top: 1.5rem;">
+              <button type="submit" id="btn-submit-order" class="btn btn-gold btn-full">
+                <span class="btn-text">⚔️ Selar & Enviar Pedido ao Discord</span>
+                <span class="btn-spinner" style="display: none;"></span>
+              </button>
+            </div>
+
+          </form>
+        </div>
+      </section>
+
+      <!-- COLUNA DA DIREITA: HISTÓRICO LOCAL & INFORMAÇÕES -->
+      <aside class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">
+            <span>🛡️</span> Meus Últimos Pedidos
+          </h2>
+          <span class="badge" id="history-count-badge">0 salvos</span>
+        </div>
+
+        <div class="panel-body">
+          <p style="font-size: 0.95rem; color: var(--text-muted); margin-bottom: 1rem;">
+            Histórico salvo neste navegador. O registro oficial permanente é arquivado no canal do Discord.
+          </p>
+
+          <!-- LISTA DE HISTÓRICO -->
+          <div id="history-list" class="history-list">
+            <!-- Renderizado dinamicamente via JS -->
+            <div class="empty-history-notice">
+              <div class="empty-icon">📜</div>
+              <p>Nenhum pedido enviado recentemente neste dispositivo.</p>
+            </div>
+          </div>
+
+          <!-- BOTÕES AUXILIARES DO HISTÓRICO -->
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem; pt: 0.75rem; border-top: 1px solid var(--border-dim); padding-top: 1rem;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-history">
+              🔄 Atualizar
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-history" style="color: var(--crimson);">
+              🗑️ Limpar Histórico Local
+            </button>
+          </div>
+        </div>
+      </aside>
+
+    </main>
+
+    <!-- RODAPÉ -->
+    <footer class="site-footer">
+      <div class="footer-ornament">⚜️ ─── ⚔️ ─── ⚜️</div>
+      <p>Sistema de Gerenciamento de Pedidos RPG • Armazenamento Descentralizado via Discord Webhook</p>
+      <div class="footer-links">
+        <a href="index.html">Página de Envio</a>
+        <span>•</span>
+        <a href="admin.html">Painel Administrativo</a>
+        <span>•</span>
+        <a href="https://github.com" target="_blank" rel="noopener">GitHub Pages</a>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- ==========================================================================
+       MODAL DE CONFIGURAÇÃO DE WEBHOOK
+       ========================================================================== -->
+  <div id="webhook-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="panel-title">
+          <span>⚙️</span> Configurar Webhook do Discord
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-bottom: 1rem; font-size: 0.98rem; color: var(--text-muted);">
+          Insira abaixo a URL do Webhook do Discord criado para o canal onde os pedidos devem ser entregues. 
+          O endereço é mantido com segurança no seu navegador.
+        </p>
+
+        <div class="form-group">
+          <label for="webhook-url-input" class="form-label">
+            <span>URL do Webhook do Discord <span class="required-star">*</span></span>
+          </label>
+          <input 
+            type="url" 
+            id="webhook-url-input" 
+            class="form-input" 
+            placeholder="https://discord.com/api/webhooks/..."
+            style="font-family: var(--font-code); font-size: 0.88rem;"
+          >
+          <p style="font-size: 0.8rem; color: var(--text-dim); margin-top: 0.4rem;">
+            Exemplo: https://discord.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOp...
+          </p>
+        </div>
+
+        <div style="background: rgba(201, 168, 76, 0.06); border: 1px solid var(--border-gold-soft); padding: 0.85rem; border-radius: var(--radius-sm); margin-top: 1rem; font-size: 0.9rem;">
+          <strong style="color: var(--gold-pure);">📖 Dica Rápida para o Mestre:</strong>
+          <ol style="margin-left: 1.2rem; margin-top: 0.4rem; line-height: 1.5; color: var(--text-parchment);">
+            <li>No Discord, clique com botão direito no canal privado de pedidos &gt; <em>Editar Canal</em>.</li>
+            <li>Vá na aba <strong>Integrações</strong> &gt; <strong>Webhooks</strong> &gt; <strong>Novo Webhook</strong>.</li>
+            <li>Clique em <strong>Copiar URL do Webhook</strong> e cole no campo acima.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btn-test-webhook">
+          📡 Testar Conexão
+        </button>
+        <button type="button" class="btn btn-gold" id="btn-save-webhook">
+          💾 Salvar Configuração
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       MODAL DE CONFIRMAÇÃO DE SUCESSO
+       ========================================================================== -->
+  <div id="success-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="panel-title" style="color: var(--emerald);">
+          <span>✅</span> Pedido Enviado com Sucesso!
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body" style="text-align: center; padding: 2rem 1.5rem;">
+        <div style="font-size: 3rem; margin-bottom: 0.75rem;">📜</div>
+        <p style="font-size: 1.25rem; font-family: var(--font-heading); color: var(--gold-pure); margin-bottom: 0.5rem;">
+          O Decreto foi selado e encaminhado ao Discord!
+        </p>
+        <p style="color: var(--text-muted); margin-bottom: 1.5rem; font-size: 1rem;">
+          Guarde o código identificador abaixo para acompanhar a avaliação e eventuais respostas dos Mestres.
+        </p>
+
+        <div style="background: var(--bg-card-elevated); border: 2px dashed var(--gold); border-radius: var(--radius-sm); padding: 1rem; margin-bottom: 1.5rem; display: inline-flex; align-items: center; gap: 1rem;">
+          <span id="modal-success-id" style="font-family: var(--font-code); font-size: 1.35rem; font-weight: 700; color: var(--gold-pure); letter-spacing: 0.08em;">
+            PED-00000000-0000
+          </span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-modal-id">
+            📋 Copiar ID
+          </button>
+        </div>
+
+        <p style="font-size: 0.88rem; color: var(--text-dim);">
+          Você também pode consultar o status ou respostas no <a href="admin.html" style="color: var(--gold);">Painel dos Mestres</a>.
+        </p>
+      </div>
+      <div class="modal-footer" style="justify-content: center;">
+        <button type="button" class="btn btn-gold" data-close-modal>
+          Compreendido, Fechar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       MODAL DE DETALHES DO PEDIDO
+       ========================================================================== -->
+  <div id="details-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="panel-title" id="details-modal-title">
+          <span>📜</span> Detalhes do Pedido
+        </h3>
+        <button type="button" class="modal-close-btn" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body" id="details-modal-content">
+        <!-- Preenchido via JS -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTAINER DE TOASTS -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- CONFIGURAÇÃO GLOBAL E SCRIPTS -->
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
