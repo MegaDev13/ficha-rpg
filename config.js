@@ -15,7 +15,7 @@ window.RPG_CONFIG = {
 
   // Senha padrão para acessar o Painel dos Mestres (admin.html)
   // Altere esta senha para o que desejar para restringir o acesso dos jogadores
-  MASTER_PASSWORD: "mestre",
+  MASTER_PASSWORD: "Mega1#@#",
 
   // Nome padrão do Sistema
   SYSTEM_NAME: "HERANÇA RPG",
